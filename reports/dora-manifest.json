@@ -1,14 +1,14 @@
 {
   "evaluation_window": {
-    "now_iso": "2026-11-23T04:50:36Z",
+    "now_iso": "2026-11-30T05:15:55Z",
     "period_days": 30,
-    "start_iso": "2026-10-24T04:50:36Z"
+    "start_iso": "2026-10-31T05:15:55Z"
   },
   "input_hashes": {
     "agent_metrics": "b2cf678485e07dc2f9dac6913091d7d77879cb904ba14ee89f958e77b21a03d6",
     "dora_metrics": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "policy": "89bd8289b3e0ecb05dc3d6dfe607e129217523a0d0be62417348b068fb8d0ec9",
-    "prs": "baa5c15945dc23ef528280c74aa879d3493ebcad441f0912b3634ad73858ae59",
+    "prs": "a9adf643e58418b055a540654cbe96d946b372f17341e9f45f55554953b060e8",
     "releases": "8f4b0af6a8d5bda9c97f8adf4dcc3fdfd20c1ddae6bebca6f54b5763807218b2"
   },
   "metrics": {
@@ -25,7 +25,7 @@
       "total": 0
     },
     "change_lead_time": {
-      "avg_hours": 11.25,
+      "avg_hours": 8.53,
       "tier": "High"
     },
     "deployment_frequency": {
@@ -53,7 +53,7 @@
   "scanned_counts": {
     "agent_metrics": 2,
     "dora_metrics": 0,
-    "prs": 319,
+    "prs": 322,
     "releases": 1
   },
   "schema_version": "1.0"

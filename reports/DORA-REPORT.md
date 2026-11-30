@@ -1,6 +1,6 @@
 # DORA Delivery Performance Report
 
-**Generated:** 2026-11-23T04:50:36Z
+**Generated:** 2026-11-30T05:15:55Z
 **Period:** Last 30 days
 **Repository:** d-oit/rust-2026-template
 
@@ -9,7 +9,7 @@
 | Metric | Value | Tier |
 |---|---|---|
 | Deployment Frequency | 0.0/day (0 releases) | **Low** |
-| Change Lead Time | 11.25 hours avg | **High** |
+| Change Lead Time | 8.53 hours avg | **High** |
 | Change Failure Rate | 0% (0/0) | **N/A** |
 | Failed Deployment Recovery Time | 0 hours avg | **N/A** |
 
@@ -28,13 +28,13 @@
 
 ## Derivation Manifest
 
-- **Evaluation Window:** 2026-10-24T04:50:36Z to 2026-11-23T04:50:36Z (30 days)
+- **Evaluation Window:** 2026-10-31T05:15:55Z to 2026-11-30T05:15:55Z (30 days)
 - **Percentile Method:** mean
 - **Revert Predicate:** title_contains_revert
 - **Bot Allowlist:** dependabot[bot], renovate[bot], github-actions[bot]
 - **Input Hashes (SHA-256):**
   - `releases.json`: `8f4b0af6a8d5bda9c97f8adf4dcc3fdfd20c1ddae6bebca6f54b5763807218b2`
-  - `prs.json`: `baa5c15945dc23ef528280c74aa879d3493ebcad441f0912b3634ad73858ae59`
+  - `prs.json`: `a9adf643e58418b055a540654cbe96d946b372f17341e9f45f55554953b060e8`
   - `policy`: `89bd8289b3e0ecb05dc3d6dfe607e129217523a0d0be62417348b068fb8d0ec9`
 
 ## Trend: Latest 3 Weekly Reports
@@ -43,6 +43,6 @@ Each row is a rolling window ending on its report date; older weekly snapshots s
 
 | Report date (UTC) | Window (days) | Deployment frequency | Change lead time | Change failure rate | Recovery time |
 |---|---|---|---|---|---|
-| 2026-11-09 | 30 | 0.0/day (0 releases) | 8.92 h | N/A | N/A |
 | 2026-11-22 | 30 | 0.0/day (0 releases) | 11.86 h | N/A | N/A |
 | 2026-11-23 | 30 | 0.0/day (0 releases) | 11.25 h | N/A | N/A |
+| 2026-11-30 | 30 | 0.0/day (0 releases) | 8.53 h | N/A | N/A |
