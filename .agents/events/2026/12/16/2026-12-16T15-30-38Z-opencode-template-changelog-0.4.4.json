@@ -1,0 +1,24 @@
+{
+  "event_id": "1797435038-opencode",
+  "task_id": "template-changelog-0.4.4",
+  "parent_task_id": null,
+  "workflow_id": null,
+  "agent_id": "opencode",
+  "agent_type": "opencode",
+  "skill": "release-rust",
+  "skill_version": "1.0.0",
+  "status": "success",
+  "started_at": "2026-12-16T15-30-38ZZ",
+  "finished_at": "2026-12-16T15-30-38ZZ",
+  "success": true,
+  "human_interventions": 0,
+  "git_branch": "main",
+  "git_sha": "bdd98f2",
+  "pr_number": null,
+  "artifacts": [
+    ".template/CHANGELOG-TEMPLATE.md",
+    "README.md",
+    "llms-full.txt"
+  ],
+  "notes": "Derived 0.4.4 patch release entries from commits since 0.4.3 (fix/ci/docs only, no breaking changes), reset [Unreleased] skeleton, updated link footer, README badge/anchor/latest release, and regenerated llms context. check-template-version.sh and markdownlint-cli2 pass."
+}
