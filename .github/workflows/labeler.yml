@@ -1,10 +1,14 @@
 ---
 # .github/workflows/labeler.yml
 # Auto-label PRs based on changed file paths
+#
+# Uses `pull_request` rather than `pull_request_target`: GitHub's default
+# Actions policy blocks `pull_request_target` in public repositories since
+# 2026-12-02 unless an explicit repository policy allowlists it.
 name: Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -14,6 +18,12 @@ permissions:
 jobs:
   label:
     name: Auto-Label PR
+    # Fork and Dependabot PRs receive a read-only GITHUB_TOKEN on
+    # `pull_request`, so the labeler cannot write labels there. Skip instead
+    # of failing the workflow.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13  # v7.0.0

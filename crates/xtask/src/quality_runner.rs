@@ -175,7 +175,13 @@ pub fn handle_quality_run(
     // Telemetry (issue #289): structured artifact + Markdown summary, always emitted.
     let telemetry_config = TelemetryConfig::load_or_default();
     let rep_tier = report_tier(config, tier);
-    let fingerprint = telemetry::compute_fingerprint(&rep_tier);
+    let fingerprint = match telemetry::try_compute_fingerprint_with(&rep_tier, &telemetry_config) {
+        Ok(fingerprint) => fingerprint,
+        Err(error) => {
+            println!("  ! Warning: quality evidence fingerprint unavailable: {error}");
+            telemetry::EvidenceFingerprint::unavailable(&rep_tier)
+        }
+    };
     let telemetry = CiTelemetry {
         schema_version: telemetry::SCHEMA_VERSION,
         timestamp: get_rfc3339_timestamp(),
@@ -323,7 +329,21 @@ pub fn handle_quality_status(config: &XtaskConfig, tier: Option<&str>) -> Result
 
     let target_tier = tier.map_or_else(|| telemetry.tier.as_str(), |t| t);
     let selected_tier = report_tier(config, Some(target_tier));
-    let current_fingerprint = telemetry::compute_fingerprint(&selected_tier);
+    let current_fingerprint =
+        match telemetry::try_compute_fingerprint_with(&selected_tier, &telemetry_config) {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => {
+                println!("Evidence Status: STALE");
+                println!("  ! Could not compute current workspace fingerprint: {error}");
+                println!(
+                    "  ! Quality evidence is unavailable while workspace state cannot be read."
+                );
+                return Err(XtaskError::CommandFailure {
+                    command: "quality status".to_string(),
+                    exit_code: Some(1),
+                });
+            }
+        };
     let status = telemetry.check_freshness(&current_fingerprint);
 
     println!("Evidence Status: {status}");
