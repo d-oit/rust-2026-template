@@ -205,3 +205,207 @@ fn test_summary_separates_stage_table_from_toolchain_bullet() {
         "generated summary must not contain trailing whitespace"
     );
 }
+
+fn git(dir: &Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn init_temp_repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q"]);
+    std::fs::write(dir.path().join("tracked.txt"), "base\n").unwrap();
+    git(dir.path(), &["add", "tracked.txt"]);
+    git(dir.path(), &["commit", "-q", "-m", "init"]);
+    dir
+}
+
+fn temp_config(root: &Path) -> TelemetryConfig {
+    TelemetryConfig {
+        enabled: true,
+        detail: "full".to_string(),
+        retention_days: 7,
+        summary_path: root
+            .join(".agents/ci/quality-summary.md")
+            .to_string_lossy()
+            .into_owned(),
+        artifact_path: root
+            .join(".agents/ci/quality-run.json")
+            .to_string_lossy()
+            .into_owned(),
+        budgets: TelemetryBudgets {
+            max_stage_duration_ms: 600_000,
+        },
+    }
+}
+
+fn fingerprint_at(root: &Path) -> Result<EvidenceFingerprint, XtaskError> {
+    try_compute_fingerprint_at(root, "pull-request", &temp_config(root))
+}
+
+fn passing_telemetry(fingerprint: EvidenceFingerprint) -> CiTelemetry {
+    let mut telemetry = sample_telemetry();
+    telemetry.fingerprint = Some(fingerprint);
+    telemetry
+}
+
+#[test]
+fn test_untracked_module_content_change_invalidates_evidence() {
+    let repo = init_temp_repo();
+    let root = repo.path();
+    let module = root.join("untracked.rs");
+    std::fs::write(&module, "pub fn value() -> u8 { 1 }\n").unwrap();
+
+    let config = temp_config(root);
+    let fp = fingerprint_at(root).unwrap();
+    let telemetry = passing_telemetry(fp.clone());
+    telemetry.emit(&config).unwrap();
+    let artifact = std::fs::read_to_string(&config.artifact_path).unwrap();
+    let stored: CiTelemetry = serde_json::from_str(&artifact).unwrap();
+    assert_eq!(stored.check_freshness(&fp), EvidenceStatus::Green);
+
+    let repeated = fingerprint_at(root).unwrap();
+    assert_eq!(fp, repeated);
+    assert_eq!(stored.check_freshness(&repeated), EvidenceStatus::Green);
+
+    std::fs::write(&module, "pub fn value() -> u8 { 2 }\n").unwrap();
+    let changed = fingerprint_at(root).unwrap();
+    assert_ne!(fp.worktree_hash, changed.worktree_hash);
+    assert_eq!(stored.check_freshness(&changed), EvidenceStatus::Stale);
+}
+
+#[test]
+fn test_untracked_directory_ignored_target_spaces_and_telemetry_writes() {
+    let repo = init_temp_repo();
+    let root = repo.path();
+    std::fs::write(root.join(".gitignore"), "/target/\n").unwrap();
+    git(root, &["add", ".gitignore"]);
+    git(root, &["commit", "-q", "-m", "ignore target"]);
+
+    let untracked_dir = root.join("untracked_dir");
+    std::fs::create_dir_all(&untracked_dir).unwrap();
+    std::fs::write(untracked_dir.join("a.rs"), "pub fn a() {}\n").unwrap();
+    let spaced = root.join("note with spaces.rs");
+    std::fs::write(&spaced, "one\n").unwrap();
+    let fp = fingerprint_at(root).unwrap();
+
+    std::fs::write(untracked_dir.join("b.rs"), "pub fn b() {}\n").unwrap();
+    let with_new_file = fingerprint_at(root).unwrap();
+    assert_ne!(fp.worktree_hash, with_new_file.worktree_hash);
+
+    std::fs::create_dir_all(root.join("target/debug")).unwrap();
+    std::fs::write(root.join("target/debug/out.rs"), "ignored\n").unwrap();
+    let with_ignored = fingerprint_at(root).unwrap();
+    assert_eq!(with_new_file, with_ignored);
+
+    std::fs::write(&spaced, "two\n").unwrap();
+    let with_spaced_change = fingerprint_at(root).unwrap();
+    assert_ne!(with_ignored.worktree_hash, with_spaced_change.worktree_hash);
+
+    let config = temp_config(root);
+    let before = try_compute_fingerprint_at(root, "pull-request", &config).unwrap();
+    let telemetry = passing_telemetry(before.clone());
+    telemetry.emit(&config).unwrap();
+    assert!(Path::new(&config.artifact_path).exists());
+    assert!(Path::new(&config.summary_path).exists());
+    let after = try_compute_fingerprint_at(root, "pull-request", &config).unwrap();
+    assert_eq!(before, after);
+    assert_eq!(telemetry.check_freshness(&after), EvidenceStatus::Green);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_non_utf8_paths_and_symlink_targets_are_hashed() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::fs::symlink;
+
+    let repo = init_temp_repo();
+    let root = repo.path();
+    let non_utf8 = root.join(OsString::from_vec(vec![
+        b'n', b'o', b'n', 0xff, b'.', b'r', b's',
+    ]));
+    std::fs::write(&non_utf8, "first").unwrap();
+    let link = root.join("link.rs");
+    symlink("target-a.rs", &link).unwrap();
+
+    let fp = fingerprint_at(root).unwrap();
+    std::fs::write(&non_utf8, "second").unwrap();
+    let changed = fingerprint_at(root).unwrap();
+    assert_ne!(fp.worktree_hash, changed.worktree_hash);
+
+    std::fs::remove_file(&link).unwrap();
+    symlink("target-b.rs", &link).unwrap();
+    let relinked = fingerprint_at(root).unwrap();
+    assert_ne!(changed.worktree_hash, relinked.worktree_hash);
+}
+
+#[test]
+fn test_git_failure_never_produces_green_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(fingerprint_at(dir.path()).is_err());
+
+    let unavailable = EvidenceFingerprint::unavailable("pull-request");
+    assert!(!unavailable.is_available());
+    let telemetry = passing_telemetry(unavailable.clone());
+    assert_eq!(
+        telemetry.check_freshness(&unavailable),
+        EvidenceStatus::Stale
+    );
+
+    let valid = sample_telemetry().fingerprint.unwrap();
+    let mut missing = passing_telemetry(valid.clone());
+    missing.fingerprint = None;
+    assert_eq!(missing.check_freshness(&valid), EvidenceStatus::Stale);
+}
+
+#[test]
+fn test_unreadable_policy_input_never_produces_green_evidence() {
+    let repo = init_temp_repo();
+    let root = repo.path();
+    std::fs::create_dir_all(root.join("config/xtask.json")).unwrap();
+    assert!(fingerprint_at(root).is_err());
+
+    let unavailable = EvidenceFingerprint::unavailable("pull-request");
+    let telemetry = passing_telemetry(unavailable.clone());
+    assert_eq!(
+        telemetry.check_freshness(&unavailable),
+        EvidenceStatus::Stale
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_unreadable_untracked_file_fails_closed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = init_temp_repo();
+    let root = repo.path();
+    let secret = root.join("unreadable.rs");
+    std::fs::write(&secret, "hidden").unwrap();
+    let before = fingerprint_at(root).unwrap();
+
+    let mut permissions = std::fs::metadata(&secret).unwrap().permissions();
+    permissions.set_mode(0o000);
+    std::fs::set_permissions(&secret, permissions).unwrap();
+    if std::fs::read(&secret).is_err() {
+        assert!(fingerprint_at(root).is_err());
+    }
+
+    let mut restore = std::fs::metadata(&secret).unwrap().permissions();
+    restore.set_mode(0o600);
+    std::fs::set_permissions(&secret, restore).unwrap();
+    assert_eq!(before, fingerprint_at(root).unwrap());
+}

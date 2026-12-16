@@ -5,7 +5,7 @@ a structured telemetry artifact and a readable summary — no external SaaS requ
 
 ## Artifact
 
-`.agents/ci/quality-run.json` (schema `schema/ci-telemetry.schema.json`, `schema_version: 1`):
+`.agents/ci/quality-run.json` (schema `schema/ci-telemetry.schema.json`, `schema_version: 2`):
 
 - `tier` — which verification tier ran (e.g. `pull-request`, `protected-branch`).
 - `plan_source` — where the check plan came from (`config/xtask.json`).
@@ -14,6 +14,12 @@ a structured telemetry artifact and a readable summary — no external SaaS requ
 - `stages` — every configured check with `passed`/`failed`/`skipped`, wall-clock
   `duration_ms`, cache state, and an explicit `skipped_reason`.
 - `toolchain` — `rustc`/`cargo`/`cargo-nextest` versions captured at run time.
+- `fingerprint` — freshness metadata (`head_commit`, `worktree_hash`, `tier`,
+  `policy_hash`). The worktree fingerprint is version `v2`: it hashes sorted
+  nonignored untracked paths and streamed content digests (including symlink targets)
+  alongside tracked state, excludes generated telemetry paths, and records an
+  unavailable fingerprint whenever Git or an input cannot be read. Evidence produced
+  by the original `v1` fingerprint is intentionally stale.
 
 The matching `.agents/ci/quality-summary.md` is the human-readable rendition and is also
 appended to the GitHub Actions step summary. CI uploads `quality-run.json` as the

@@ -1,6 +1,7 @@
 //! Safe process execution wrapper.
 
 use crate::config::XtaskError;
+use std::path::Path;
 use std::process::Command;
 
 /// Resolves program name for Windows compatibility.
@@ -75,18 +76,32 @@ pub fn execute_with_env(
 /// # Errors
 /// Returns `XtaskError::CommandFailure` if the command fails to spawn or returns non-zero.
 pub fn execute_captured(program: &str, args: &[&str]) -> Result<String, XtaskError> {
+    execute_captured_bytes_in(None, program, args)
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// Safely execute a command in an optional working directory and capture raw stdout bytes.
+///
+/// # Errors
+/// Returns `XtaskError::CommandFailure` if the command fails to spawn or returns non-zero.
+pub fn execute_captured_bytes_in(
+    dir: Option<&Path>,
+    program: &str,
+    args: &[&str],
+) -> Result<Vec<u8>, XtaskError> {
     let resolved = resolve_program(program);
-    let output =
-        Command::new(&resolved)
-            .args(args)
-            .output()
-            .map_err(|_e| XtaskError::CommandFailure {
-                command: format!("{resolved} {}", args.join(" ")),
-                exit_code: None,
-            })?;
+    let mut command = Command::new(&resolved);
+    command.args(args);
+    if let Some(dir) = dir {
+        command.current_dir(dir);
+    }
+    let output = command.output().map_err(|_e| XtaskError::CommandFailure {
+        command: format!("{resolved} {}", args.join(" ")),
+        exit_code: None,
+    })?;
 
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(output.stdout)
     } else {
         Err(XtaskError::CommandFailure {
             command: format!("{resolved} {}", args.join(" ")),
