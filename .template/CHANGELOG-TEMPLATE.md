@@ -33,6 +33,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.4] - 2026-12-16
+
+### Added
+
+- `scripts/bump-template-version.sh` refuses to promote `[Unreleased]` while it still holds only the Keep-a-Changelog skeleton placeholders, so a template release cannot publish an empty changelog entry.
+
+### Changed
+
+- `dtolnay/rust-toolchain` is pinned to a reachable commit (also tagged `v1`), and every workflow passes `toolchain: stable` explicitly as the action requires. The previous pin was unreachable, which blocked scheduled workflows, pull-request checks, and Dependabot lockfile updates (`#536`).
+- `actions.lock` is regenerated with `gh-actions-lock` v0.5.1, and the verifier pin, the lockfile docs, and the workflow contract test follow (`#536`).
+- `taiki-e/install-action` is bumped from 2.90.6 to 2.90.12 and `actions/setup-node` from 7.1.0 to 7.2.0 (`#530`, `#532`).
+
+### Fixed
+
+- Quality evidence fingerprints are versioned `v2`: the worktree hash streams the contents of nonignored untracked files (including symlink targets) with length-framed, sorted paths, while excluding generated telemetry. Editing an untracked file previously left the hash unchanged, so stale evidence could be reported as fresh. Unreadable Git state or inputs now fail closed and mark the evidence unavailable (`#535`, `#536`).
+- The Labeler workflow runs on `pull_request` instead of `pull_request_target`, which GitHub's default Actions policy blocks in public repositories since 2026-12-02, and it skips fork and Dependabot PRs that receive a read-only token instead of failing every run (`#536`).
+
+### Security
+
+- The committed fuzz lockfile is refreshed to `serde_json` 1.0.157, the `serde` crates 1.0.230, and `pin-project-lite` 0.2.19, clearing RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659, and yanked-crate warnings in the Fuzz Dependency Policy check (`#536`).
+
 ## [0.4.3] - 2026-11-24
 
 ### Added
@@ -660,7 +681,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rust 2024 edition formatting (rustfmt.toml)
 - Clippy configuration (.clippy.toml)
 
-[Unreleased]: https://github.com/d-oit/rust-2026-template/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/d-oit/rust-2026-template/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/d-oit/rust-2026-template/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/d-oit/rust-2026-template/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/d-oit/rust-2026-template/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/d-oit/rust-2026-template/compare/v0.4.0...v0.4.1
