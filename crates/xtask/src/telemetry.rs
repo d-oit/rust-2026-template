@@ -10,7 +10,9 @@ use crate::config::XtaskError;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+pub use crate::fingerprint::WORKTREE_FINGERPRINT_VERSION;
 
 /// Current telemetry artifact schema version (bump on any breaking field change).
 pub const SCHEMA_VERSION: u32 = 2;
@@ -41,11 +43,19 @@ impl std::fmt::Display for EvidenceStatus {
 }
 
 /// Fingerprint embedding workspace state and policy hashes for freshness validation.
+///
+/// The worktree hash algorithm is versioned by [`WORKTREE_FINGERPRINT_VERSION`].
+/// Version 2 includes framed, sorted repository-relative paths and streamed
+/// content digests for nonignored untracked files (plus symlink targets), and
+/// fails closed when Git or file state cannot be read. Version 1 hashed only
+/// `git status --porcelain` and `git diff HEAD`, so changing the contents of an
+/// untracked file could leave the hash unchanged. Evidence from version 1 is
+/// intentionally stale after this change.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EvidenceFingerprint {
     /// Git commit SHA (HEAD or `GITHUB_SHA`).
     pub head_commit: String,
-    /// Hash of HEAD commit + uncommitted edits / untracked file status.
+    /// Versioned hash of HEAD, tracked changes, and nonignored untracked file contents.
     pub worktree_hash: String,
     /// Quality gate tier used for the run.
     pub tier: String,
@@ -53,36 +63,121 @@ pub struct EvidenceFingerprint {
     pub policy_hash: String,
 }
 
+impl EvidenceFingerprint {
+    /// Returns false when the fingerprint could not be computed from workspace state.
+    #[must_use]
+    pub fn is_available(&self) -> bool {
+        self.head_commit != "unavailable"
+            && self.head_commit != "unknown_sha"
+            && !self.head_commit.is_empty()
+            && is_hex_digest(&self.worktree_hash)
+            && is_hex_digest(&self.policy_hash)
+    }
+
+    /// Creates a placeholder fingerprint for unreadable workspace state.
+    ///
+    /// The placeholder remains schema-valid and is never reported as fresh.
+    #[must_use]
+    pub fn unavailable(tier: &str) -> Self {
+        Self {
+            head_commit: "unavailable".to_string(),
+            worktree_hash: "unavailable".to_string(),
+            tier: tier.to_string(),
+            policy_hash: "unavailable".to_string(),
+        }
+    }
+}
+
+fn is_hex_digest(value: &str) -> bool {
+    value.len() == 16 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+pub(crate) struct Fnv1aHasher {
+    state: u64,
+}
+
+impl Fnv1aHasher {
+    pub(crate) const fn new() -> Self {
+        Self {
+            state: 0xcbf2_9ce4_8422_2325,
+        }
+    }
+
+    pub(crate) fn update(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.state ^= u64::from(byte);
+            self.state = self.state.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    pub(crate) const fn finish(&self) -> u64 {
+        self.state
+    }
+}
+
 /// Simple, deterministic FNV-1a 64-bit hashing function for string/bytes fingerprinting.
 #[must_use]
 pub fn fnv1a_hash(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
+    let mut hasher = Fnv1aHasher::new();
+    hasher.update(bytes);
+    hasher.finish()
 }
 
 /// Computes the evidence fingerprint for the current workspace state and specified tier.
+///
+/// On failure this returns an unavailable fingerprint that never compares green;
+/// use [`try_compute_fingerprint`] when the error detail is needed.
 #[must_use]
 pub fn compute_fingerprint(tier: &str) -> EvidenceFingerprint {
-    let head_commit = std::env::var("GITHUB_SHA").unwrap_or_else(|_| {
-        commands::execute_captured("git", &["rev-parse", "HEAD"])
-            .unwrap_or_else(|_| "unknown_sha".to_string())
-            .trim()
-            .to_string()
-    });
+    try_compute_fingerprint(tier).unwrap_or_else(|_| EvidenceFingerprint::unavailable(tier))
+}
 
-    let git_status =
-        commands::execute_captured("git", &["status", "--porcelain"]).unwrap_or_default();
-    let git_diff = commands::execute_captured("git", &["diff", "HEAD"]).unwrap_or_default();
-    let mut worktree_bytes = Vec::new();
-    worktree_bytes.extend_from_slice(head_commit.as_bytes());
-    worktree_bytes.extend_from_slice(git_status.as_bytes());
-    worktree_bytes.extend_from_slice(git_diff.as_bytes());
-    let worktree_hash = format!("{:016x}", fnv1a_hash(&worktree_bytes));
+/// Computes the evidence fingerprint, failing closed when workspace state is unreadable.
+///
+/// # Errors
+/// Returns `XtaskError` if Git state or a policy input cannot be read.
+pub fn try_compute_fingerprint(tier: &str) -> Result<EvidenceFingerprint, XtaskError> {
+    let config = TelemetryConfig::load_or_default();
+    try_compute_fingerprint_with(tier, &config)
+}
 
+/// Computes the evidence fingerprint using the configured telemetry paths as exclusions.
+///
+/// # Errors
+/// Returns `XtaskError` if Git state or a policy input cannot be read.
+pub fn try_compute_fingerprint_with(
+    tier: &str,
+    config: &TelemetryConfig,
+) -> Result<EvidenceFingerprint, XtaskError> {
+    try_compute_fingerprint_at(Path::new("."), tier, config)
+}
+
+/// Computes the evidence fingerprint for an explicit repository root.
+///
+/// # Errors
+/// Returns `XtaskError` if Git state or a policy input cannot be read.
+pub fn try_compute_fingerprint_at(
+    root: &Path,
+    tier: &str,
+    config: &TelemetryConfig,
+) -> Result<EvidenceFingerprint, XtaskError> {
+    let excluded = [
+        PathBuf::from(&config.artifact_path),
+        PathBuf::from(&config.summary_path),
+        PathBuf::from(".agents/ci/quality-run.json"),
+        PathBuf::from(".agents/ci/quality-summary.md"),
+    ];
+    let state = crate::fingerprint::compute_worktree_state(root, None, &excluded)?;
+    let policy_hash = compute_policy_hash(root)?;
+    Ok(EvidenceFingerprint {
+        head_commit: state.head_commit,
+        worktree_hash: state.worktree_hash,
+        tier: tier.to_string(),
+        policy_hash,
+    })
+}
+
+fn compute_policy_hash(root: &Path) -> Result<String, XtaskError> {
     let policy_files = [
         "config/xtask.json",
         "deny.toml",
@@ -90,21 +185,28 @@ pub fn compute_fingerprint(tier: &str) -> EvidenceFingerprint {
         ".github/workflows/ci.yml",
         ".github/workflows/security-scan.yml",
     ];
-    let mut policy_bytes = Vec::new();
+    let mut hasher = Fnv1aHasher::new();
+    hasher.update(b"policy-fingerprint-v1\0");
     for file_path in policy_files {
-        if let Ok(content) = fs::read(file_path) {
-            policy_bytes.extend_from_slice(file_path.as_bytes());
-            policy_bytes.extend_from_slice(&content);
+        let path = root.join(file_path);
+        match fs::read(&path) {
+            Ok(content) => {
+                let path_len = u64::try_from(file_path.len()).unwrap_or(u64::MAX);
+                let content_len = u64::try_from(content.len()).unwrap_or(u64::MAX);
+                hasher.update(&path_len.to_le_bytes());
+                hasher.update(file_path.as_bytes());
+                hasher.update(&content_len.to_le_bytes());
+                hasher.update(&content);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(XtaskError::CacheIssue {
+                    message: format!("Failed to read policy input '{}': {error}", path.display()),
+                });
+            }
         }
     }
-    let policy_hash = format!("{:016x}", fnv1a_hash(&policy_bytes));
-
-    EvidenceFingerprint {
-        head_commit,
-        worktree_hash,
-        tier: tier.to_string(),
-        policy_hash,
-    }
+    Ok(format!("{:016x}", hasher.finish()))
 }
 
 /// Configurable telemetry behaviour (budgets are configuration, not application logic).
@@ -262,8 +364,11 @@ impl CiTelemetry {
         if self.stages.iter().any(|stage| stage.status == "failed") {
             return EvidenceStatus::Red;
         }
+        if !expected_fingerprint.is_available() {
+            return EvidenceStatus::Stale;
+        }
         match &self.fingerprint {
-            Some(fp) if fp == expected_fingerprint => EvidenceStatus::Green,
+            Some(fp) if fp.is_available() && fp == expected_fingerprint => EvidenceStatus::Green,
             _ => EvidenceStatus::Stale,
         }
     }

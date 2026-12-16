@@ -22,7 +22,7 @@ with GitHub CLI, then regenerate the file after adding or changing workflow or
 composite-action dependencies:
 
 ```sh
-gh extension install github/gh-actions-lock --pin v0.4.1
+gh extension install github/gh-actions-lock --pin v0.5.1
 gh actions-lock --migrate-local-actions --no-narrow
 ```
 

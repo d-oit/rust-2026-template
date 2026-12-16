@@ -129,7 +129,7 @@ if lock_path.is_file() and lock_workflow_path.is_file():
         for step in verifier_steps
     ), "the verifier must check out source without persisting credentials")
     check(any(
-        "gh extension install github/gh-actions-lock --pin v0.4.1" in str(step.get("run", ""))
+        "gh extension install github/gh-actions-lock --pin v0.5.1" in str(step.get("run", ""))
         for step in verifier_steps
     ), "the verifier must install the supported pinned gh-actions-lock extension")
     check(any(
