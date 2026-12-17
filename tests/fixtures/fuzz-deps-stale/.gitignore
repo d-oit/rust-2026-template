@@ -1,0 +1,5 @@
+# A lockfile is the state under test in tests/fuzz_dependency_regression_test.sh,
+# which copies this fixture to a temporary directory. A stray one here would make
+# a clean checkout behave differently from a developer machine.
+Cargo.lock
+target/

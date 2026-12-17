@@ -448,6 +448,12 @@ jobs:
       - name: Validate do-harness integration
         if: steps.classify.outputs.maintenance_only != 'true'
         run: bash tests/do_harness_integration_test.sh
+      - name: Validate optional do-harness installer contract
+        if: steps.classify.outputs.maintenance_only != 'true'
+        run: bash tests/setup_harness_installer_test.sh
+      - name: Validate fuzz lockfile guards
+        if: steps.classify.outputs.maintenance_only != 'true'
+        run: bash tests/fuzz_dependency_regression_test.sh
       - name: Validate CI regression matrix
         if: steps.classify.outputs.maintenance_only != 'true'
         run: bash tests/ci_regression_matrix_test.sh
