@@ -25,4 +25,7 @@ if ! cargo metadata --locked --manifest-path "$FUZZ_MANIFEST" --format-version 1
 fi
 
 cargo audit --file "$FUZZ_LOCKFILE"
-cargo deny --manifest-path "$FUZZ_MANIFEST" --config "$REPO_ROOT/deny.toml" check
+# Current cargo-deny attaches `--config` to the subcommand: passing it before
+# `check` aborts with "unexpected argument '--config' found", which turned this
+# guard into a failing no-op instead of a policy check.
+cargo deny --manifest-path "$FUZZ_MANIFEST" check --config "$REPO_ROOT/deny.toml"
