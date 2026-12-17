@@ -25,4 +25,9 @@ if ! cargo metadata --locked --manifest-path "$FUZZ_MANIFEST" --format-version 1
 fi
 
 cargo audit --file "$FUZZ_LOCKFILE"
-cargo deny --manifest-path "$FUZZ_MANIFEST" --config "$REPO_ROOT/deny.toml" check
+# No `--config`: cargo-deny discovers `deny.toml` by walking up from the working
+# directory, which is already the repository root, and that is how the rest of
+# this repository invokes it. Passing the path explicitly broke across releases
+# because cargo-deny moved `--config` between its global and `check` option sets,
+# so one placement fails on older releases and the other on newer ones.
+cargo deny --manifest-path "$FUZZ_MANIFEST" check

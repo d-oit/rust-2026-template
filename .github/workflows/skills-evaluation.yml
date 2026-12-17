@@ -7,11 +7,13 @@ on:
     paths:
       - '.agents/skills/**'
       - '.agents/skills-evaluation/**'
+      - 'tests/skills_structure_check_test.sh'
   pull_request:
     branches: [main]
     paths:
       - '.agents/skills/**'
       - '.agents/skills-evaluation/**'
+      - 'tests/skills_structure_check_test.sh'
   schedule:
     - cron: '0 0 * * 0'  # Weekly on Sunday
 
@@ -23,6 +25,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # PyYAML is the spec parser behind the frontmatter check. Without it the
+      # scorer falls back to a reduced parser, so install it here rather than
+      # relying on the runner image shipping it.
+      - name: Install PyYAML
+        run: python3 -m pip install --user pyyaml
+
+      - name: Run Structure Check Tests
+        run: bash tests/skills_structure_check_test.sh
 
       - name: Run Structure Check
         run: |
