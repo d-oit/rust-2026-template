@@ -328,7 +328,9 @@ fi
 
 # -----------------------------------------------------------------------------
 # CONTRACT 7: do-harness Integration Regression Verification
-# Behavior: do-harness setup, profile isolation, and non-duplication contracts pass.
+# Behavior: optional-tool handling, installer pinning and verification, profile
+# isolation, and non-duplication contracts pass. The installer contract lives in
+# its own suite so both files stay small.
 # -----------------------------------------------------------------------------
 echo ""
 echo "[Contract 7] Testing do-harness integration regression contracts..."
@@ -337,6 +339,12 @@ if bash tests/do_harness_integration_test.sh >/dev/null 2>&1; then
   pass "do-harness integration regression suite passed (Contract 7 verified)"
 else
   fail "do-harness integration regression suite failed"
+fi
+
+if bash tests/setup_harness_installer_test.sh >/dev/null 2>&1; then
+  pass "optional do-harness installer contract suite passed (Contract 7 verified)"
+else
+  fail "optional do-harness installer contract suite failed"
 fi
 
 # -----------------------------------------------------------------------------
