@@ -84,7 +84,7 @@ jobs:
           toolchain: stable
       - uses: $/.github/actions/setup-rust  # nosemgrep: third-party-action-not-pinned-to-commit-sha
       - name: Install verification tooling
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c  # v2
         with:
           tool: cargo-nextest,cargo-audit,cargo-deny,cargo-machete
       - name: Install shellcheck, yamllint, and markdownlint
@@ -212,7 +212,7 @@ jobs:
           # shellcheck disable=SC2086
           ${{ matrix.packages_install }}
       - name: Install cargo-cyclonedx
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c  # v2
         with:
           tool: cargo-cyclonedx
       - name: Build artifacts
