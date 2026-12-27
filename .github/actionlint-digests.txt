@@ -1,0 +1,12 @@
+# Reviewed SHA-256 digests for actionlint release archives (linux/amd64).
+#
+# Format: <version> <sha256-of-actionlint_<version>_linux_amd64.tar.gz>
+#
+# To add a new version:
+#   1. Download https://github.com/rhysd/actionlint/releases/download/v<VERSION>/actionlint_<VERSION>_checksums.txt
+#   2. Copy the line for actionlint_<VERSION>_linux_amd64.tar.gz
+#   3. Add it below and bump ACTIONLINT_VERSION in the workflows and this file together.
+#   4. The installer (scripts/install-actionlint.sh) refuses any archive whose
+#      digest does not match the entry here, so an unreviewed byte change fails
+#      closed before extraction.
+1.7.12 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8

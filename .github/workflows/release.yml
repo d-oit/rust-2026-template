@@ -94,9 +94,7 @@ jobs:
           npm install -g markdownlint-cli2
       - name: Install actionlint
         run: |
-          ACTIONLINT_VERSION=1.7.12
-          SCRIPT=https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash
-          bash <(curl -fsSL "${SCRIPT}") "${ACTIONLINT_VERSION}" /usr/local/bin
+          ACTIONLINT_VERSION=1.7.12 bash scripts/install-actionlint.sh
           actionlint --version
       - name: Run release-tier quality gates
         run: ./scripts/quality-gates.sh --tier release
