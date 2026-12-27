@@ -15,8 +15,9 @@ CI=".github/workflows/ci.yml"
 DORA=".github/workflows/dora-report.yml"
 POLICY=".github/workflows/pr-merge-policy.yml"
 DEPENDABOT=".github/workflows/dependabot-auto-merge.yml"
+RELEASE=".github/workflows/release.yml"
 
-python3 - "$CI" "$DORA" "$POLICY" "$DEPENDABOT" <<'PY'
+python3 - "$CI" "$DORA" "$POLICY" "$DEPENDABOT" "$RELEASE" <<'PY'
 import re
 import subprocess
 import sys
@@ -24,11 +25,12 @@ from pathlib import Path
 
 import yaml
 
-ci_path, dora_path, policy_path, dependabot_path = (Path(arg) for arg in sys.argv[1:5])
+ci_path, dora_path, policy_path, dependabot_path, release_path = (Path(arg) for arg in sys.argv[1:6])
 ci_text = ci_path.read_text(encoding="utf-8")
 dora_text = dora_path.read_text(encoding="utf-8")
 policy_text = policy_path.read_text(encoding="utf-8")
 dependabot_text = dependabot_path.read_text(encoding="utf-8")
+release_text = release_path.read_text(encoding="utf-8")
 
 ci = yaml.safe_load(ci_text)
 dora = yaml.safe_load(dora_text)
@@ -295,6 +297,57 @@ check("exit 1" in merged_text, "a failed branch update must fail the workflow vi
 # The generated PR must not be auto-approved to work around review gates.
 check("gh pr review" not in merged_text and "--approve" not in merged_text,
       "DORA must not auto-approve its own PR")
+
+# ── Actionlint installer: shared, verified, no branch-based execution ────────
+# Issue #544: both ci.yml and release.yml previously executed
+# `bash <(curl -fsSL .../main/scripts/download-actionlint.bash)`, which runs
+# whatever the upstream default branch holds at run time. The shared installer
+# (scripts/install-actionlint.sh) downloads the release archive, verifies its
+# SHA-256 against .github/actionlint-digests.txt, and only then extracts.
+
+INSTALLER_SCRIPT = Path("scripts/install-actionlint.sh")
+DIGESTS_FILE = Path(".github/actionlint-digests.txt")
+INSTALLER_TEST = Path("tests/install_actionlint_test.sh")
+
+check(INSTALLER_SCRIPT.is_file(),
+      "scripts/install-actionlint.sh must exist as the shared verified installer")
+check(DIGESTS_FILE.is_file(),
+      ".github/actionlint-digests.txt must exist with reviewed SHA-256 digests")
+check(INSTALLER_TEST.is_file(),
+      "tests/install_actionlint_test.sh must exist with installer fixtures")
+
+if INSTALLER_SCRIPT.is_file():
+    installer_text = INSTALLER_SCRIPT.read_text(encoding="utf-8")
+    check("curl" in installer_text and "-fsSL" in installer_text,
+          "the installer must download the release archive with curl -fsSL")
+    check("sha256" in installer_text.lower(),
+          "the installer must verify a SHA-256 digest before extraction")
+    check("digest mismatch" in installer_text,
+          "the installer must fail on a digest mismatch before extraction")
+    check("--retry" in installer_text,
+          "the installer must use bounded retries for downloads")
+    # No piping a remote script into a shell.
+    check(not re.search(r"curl[^|]*\|\s*(sh|bash)", installer_text),
+          "the installer must not pipe a download into a shell")
+    check("download-actionlint.bash" not in installer_text,
+          "the installer must not reference the branch-based upstream script")
+
+if DIGESTS_FILE.is_file():
+    digests_text = DIGESTS_FILE.read_text(encoding="utf-8")
+    check(re.search(r"^1\.7\.12\s+[0-9a-f]{64}$", digests_text, re.MULTILINE) is not None,
+          ".github/actionlint-digests.txt must pin a 64-char SHA-256 for version 1.7.12")
+
+# Both workflows must call the shared installer and must not execute a
+# branch-based script.
+for wf_name, wf_text in (("ci.yml", ci_text), ("release.yml", release_text)):
+    check("scripts/install-actionlint.sh" in wf_text,
+          f"{wf_name} must call scripts/install-actionlint.sh for actionlint")
+    check("download-actionlint.bash" not in wf_text,
+          f"{wf_name} must not reference the branch-based download-actionlint.bash")
+    check(not re.search(r"raw\.githubusercontent\.com/rhysd/actionlint/(main|master)", wf_text),
+          f"{wf_name} must not fetch actionlint tooling from a moving branch")
+    check(not re.search(r"bash\s+<\(\s*curl", wf_text),
+          f"{wf_name} must not execute actionlint installation via process substitution")
 
 if failures:
     print("FAIL: workflow maintenance contract violations", file=sys.stderr)

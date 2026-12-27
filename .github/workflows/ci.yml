@@ -397,9 +397,7 @@ jobs:
       - name: Install actionlint
         if: steps.classify.outputs.maintenance_only != 'true' && contains(steps.plan.outputs.needs, 'actionlint')
         run: |
-          ACTIONLINT_VERSION=1.7.12
-          SCRIPT=https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash
-          bash <(curl -fsSL "${SCRIPT}") "${ACTIONLINT_VERSION}" /usr/local/bin
+          ACTIONLINT_VERSION=1.7.12 bash scripts/install-actionlint.sh
           actionlint --version
       - name: Publish configured verification tiers
         if: steps.classify.outputs.maintenance_only != 'true'
