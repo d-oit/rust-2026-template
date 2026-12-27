@@ -132,7 +132,6 @@ printf 'X' | dd of="${TAMPERED_ARCHIVE}" bs=1 seek=100 conv=notrunc 2>/dev/null
 # The digests file still holds the ORIGINAL (good) digest, so the tampered
 # archive must mismatch.
 TAMPERED_BIN="${TMP_DIR}/tampered-bin"
-TAMPERED_MARKER="${TMP_DIR}/tampered-executed"
 
 if TAMPERED_OUT=$(ACTIONLINT_DIGESTS_FILE="${TEST_DIGESTS}" \
       ACTIONLINT_BASE_URL="file://${TAMPERED_DIR}" \
